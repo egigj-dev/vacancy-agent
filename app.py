@@ -134,24 +134,25 @@ st.markdown(HERO, unsafe_allow_html=True)
 with st.sidebar:
     st.markdown(f'<div class="side-head"><div class="icon">{GEAR}</div>Settings</div>', unsafe_allow_html=True)
     app_key = secret("LLM_API_KEY")
+    base_url = secret("LLM_BASE_URL", agent.DEFAULT_BASE_URL)
+    model = secret("LLM_MODEL", agent.DEFAULT_MODEL)
     if app_key:
+        # The app's own key: endpoint and model are fixed, so a visitor cannot send the key to another server
         api_key = app_key
     else:
+        # No key in secrets (e.g. running locally): the visitor brings their own key and may pick endpoint and model
         api_key = st.text_input("API key", type="password")
-    base_url = st.text_input("API base URL", secret("LLM_BASE_URL", agent.DEFAULT_BASE_URL))
-    model = st.selectbox("Model", [secret("LLM_MODEL", agent.DEFAULT_MODEL)], accept_new_options=True,
-                         help="Type another model name to use a different one.")
-    st.divider()
+        base_url = st.text_input("API base URL", base_url)
+        model = st.selectbox("Model", [model], accept_new_options=True,
+                             help="Type another model name to use a different one.")
+        st.divider()
 
     st.subheader("Candidate source")
     choice = st.radio("Source", ["Sample data (free)", "Apify (real LinkedIn profiles)"], label_visibility="collapsed")
     data_source = "apify" if choice.startswith("Apify") else "sample"
     apify_token, apify_mode = secret("APIFY_TOKEN"), agent.apify_source.MODES[0]
     if data_source == "apify":
-        if apify_token:
-            st.write("Using the app's Apify token.")
-        else:
-            apify_token = st.text_input("Apify token", type="password")
+        apify_token = apify_token or st.text_input("Apify token", type="password")
         apify_mode = st.selectbox("Apify mode", agent.apify_source.MODES,
                                   help="Only 'Full + email search' looks for work emails. It costs the most.")
         st.caption("Real people's data: keep the files private and delete them after the review.")
