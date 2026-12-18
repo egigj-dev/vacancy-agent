@@ -1,0 +1,11 @@
+# Colours of the app (Streamlit theme). Safe to put on GitHub: no keys in here.
+# primaryColor             - buttons, selected radio, links (dark green)
+# backgroundColor          - main page (warm off-white)
+# secondaryBackgroundColor - sidebar, inputs, cards (pale green-grey)
+# textColor                - body text (near-black green)
+[theme]
+base = "light"
+primaryColor = "#1F5A43"
+backgroundColor = "#FAF9F6"
+secondaryBackgroundColor = "#F0F3EE"
+textColor = "#1D2A24"

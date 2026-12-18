@@ -32,7 +32,7 @@ The agent first downloads the page directly. If that gives almost no text (pages
 
 **How the Apify searches work:** step 2 searches the advert's title in the office city, then in Germany and Switzerland. Step 3 searches the alternative titles. Step 4 finds people who mention the client, keeps only those whose current employer really is the client, and counts their previous employers. It then searches those companies. The actor's company filter needs LinkedIn company URLs, so company searches use free text, and the code checks each result's current employer.
 
-**Check on the first real run:** the actor's documentation does not name the email field. `apify_source.pick_email()` tries the likely names (`email`, `workEmail`, `emails`). If profiles that should have an email end up in the "without email" file, look at one raw result and adjust that function.
+**Work emails:** the actor returns each email with quality data (`free`, `status`, `qualityScore`). Addresses from free mail services (`free: true`, e.g. Gmail) are personal, so they are never used as work emails. Of the rest, a verified address wins, then the highest score. Step 5 reports how many work emails are verified and how many unverified (usually catch-all company domains), and the app's candidate table shows each email's status. The CSV keeps exactly the brief's columns.
 
 ## Other assumptions
 
@@ -44,6 +44,7 @@ The agent first downloads the page directly. If that gives almost no text (pages
 | File | What it does |
 | --- | --- |
 | `app.py` | The web page: one chat input, candidate source switch, live step log, results in tabs, downloads |
+| `.streamlit/config.toml` | Colours of the app (no keys; safe to put on GitHub) |
 | `agent.py` | The 8 steps, run in order without any manual step; advert reading with the Jina fallback |
 | `candidates.py` | Sample people-search source, city table, commute estimate |
 | `apify_source.py` | Real people search through Apify, plus the hiring-history check |
@@ -64,7 +65,7 @@ streamlit run app.py        # then add your API key in the sidebar
 3. Under **Advanced settings → Secrets**, add:
    ```
    LLM_API_KEY = "your TokenRouter key"
-   LLM_BASE_URL = "https://api.tokenrouter.io/v1"
+   LLM_BASE_URL = "https://api.tokenrouter.com/v1"
    LLM_MODEL = "auto"
    APIFY_TOKEN = "your Apify token"      # optional, only for real profiles
    JINA_API_KEY = "your Jina key"        # optional, higher rate limit

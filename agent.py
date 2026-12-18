@@ -38,7 +38,7 @@ import apify_source
 from candidates import CITIES, COMMUTE_LIMIT, find_city, search_people, travel_minutes
 
 DEFAULT_BASE_URL = "https://api.tokenrouter.com/v1"
-DEFAULT_MODEL = "auto"
+DEFAULT_MODEL = "openai/gpt-6-luna"
 JINA_URL = "https://r.jina.ai/"
 MIN_TEXT = 300
 RATE_LIMIT_WAITS = [15, 30, 60]  # seconds to wait after "too many requests" (HTTP 429), then retry

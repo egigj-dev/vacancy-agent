@@ -12,6 +12,9 @@ Variables:
   jina_key    - optional Jina Reader key from secrets (JINA_API_KEY)
   message     - the one starting message, e.g. "New role: <job advert link>"
   st.session_state.result - output of the last run, kept so download clicks do not rerun the agent
+
+Design: colours come from .streamlit/config.toml; STYLE adds fonts, cards and the sidebar wave;
+HERO is the header with the illustration; HOW_IT_WORKS lists the 8 steps.
 """
 import io
 import json
@@ -52,21 +55,93 @@ def bundle(r):
     return buf.getvalue()
 
 
-st.set_page_config(page_title="Vacancy agent", layout="wide")
-st.title("Vacancy agent")
-st.caption("Send one message, for example **New role: https://…job-advert…**. The agent runs all 8 steps "
-           "by itself. Choose the candidate source in the sidebar: sample data (not real people) or Apify.")
+# ---------- design ----------
+# GREEN / PALE - main and light accent colours (the same as in config.toml)
+GREEN, PALE = "#1F5A43", "#E3EBE1"
+WAVE = ("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 160'>"
+        "<path d='M0 70 C90 10 190 120 400 40 L400 160 L0 160Z' fill='%23E3EBE1'/>"
+        "<path d='M0 115 C120 60 250 150 400 95 L400 160 L0 160Z' fill='%23D5E1D2'/></svg>")
+STYLE = f"""<style>
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+.stApp {{ font-family: 'Plus Jakarta Sans', sans-serif; }}
+.block-container {{ max-width: 1100px; padding-top: 2.5rem; }}
+[data-testid="stSidebar"] {{ background: #F3F5F1 url("{WAVE}") no-repeat bottom / 100% auto;
+  border-right: 1px solid #E6EAE3; }}
+[data-testid="stSidebar"] [data-baseweb="input"], [data-testid="stSidebar"] [data-baseweb="select"] > div {{
+  border-radius: 14px; background: #ECF0E9; }}
+[data-testid="stSidebar"] [data-baseweb="input"] *, [data-testid="stSidebar"] [data-baseweb="select"] * {{
+  background: transparent; }}
+[data-testid="stExpander"] details {{ border: 1px solid #E6EAE3; border-radius: 18px; background: #F4F6F2; }}
+[data-testid="stExpander"] summary {{ padding: 1rem 1.2rem; font-weight: 600; }}
+[data-testid="stChatInput"] {{ border-radius: 18px; box-shadow: 0 4px 18px rgba(31,90,67,.08); }}
+[data-testid="stChatInput"], [data-testid="stChatInput"] > div, [data-testid="stChatInput"] textarea {{ background: #FFFFFF; }}
+[data-testid^="stChatMessageAvatar"] {{ background: {GREEN}; color: white; border-radius: 10px; }}
+[data-testid^="stChatMessageAvatar"] * {{ color: white; }}
+[data-testid="stChatInput"] button {{ background: {GREEN}; border-radius: 50%; }}
+[data-testid="stChatInput"] button svg {{ fill: white; color: white; }}
+.stTabs [data-baseweb="tab"] {{ font-weight: 600; }}
+.side-head {{ display: flex; align-items: center; gap: .8rem; font-size: 1.35rem; font-weight: 600;
+  padding-bottom: .9rem; border-bottom: 1px solid #E2E7DF; margin-bottom: .4rem; }}
+.side-head .icon {{ background: {PALE}; border-radius: 12px; width: 44px; height: 44px;
+  display: flex; align-items: center; justify-content: center; }}
+.hero {{ display: flex; align-items: center; gap: 2.5rem; margin: .5rem 0 1.8rem; }}
+.hero h1 {{ font-family: 'Plus Jakarta Sans', sans-serif; font-size: 3.1rem; font-weight: 800;
+  letter-spacing: -.02em; margin: 0 0 .6rem; padding: 0; color: #18231E; }}
+.hero p {{ font-size: 1.08rem; line-height: 1.65; color: #3C4A43; margin: 0; }}
+@media (max-width: 760px) {{ .hero {{ flex-direction: column; align-items: flex-start; gap: 1rem; }}
+  .hero svg {{ width: 200px; }} }}
+</style>"""
+# Header illustration: a profile card with a check badge on a soft green blob
+ILLUSTRATION = f"""<svg width="300" height="230" viewBox="0 0 300 230" xmlns="http://www.w3.org/2000/svg">
+<path d="M40 60 C80 5 200 0 245 55 C290 110 260 205 165 212 C70 219 -5 160 40 60Z" fill="{PALE}"/>
+<rect x="58" y="62" width="170" height="118" rx="12" fill="#FBFCFA" stroke="#8FA898" stroke-width="3"/>
+<circle cx="105" cy="105" r="15" fill="none" stroke="{GREEN}" stroke-width="4"/>
+<path d="M78 150 C78 128 132 128 132 150 Z" fill="#9DB6A5" stroke="{GREEN}" stroke-width="4" stroke-linejoin="round"/>
+<rect x="150" y="98" width="55" height="7" rx="3.5" fill="#C9D6CC"/>
+<rect x="150" y="116" width="55" height="7" rx="3.5" fill="#C9D6CC"/>
+<rect x="150" y="134" width="35" height="7" rx="3.5" fill="#C9D6CC"/>
+<circle cx="230" cy="64" r="9" fill="#D3DDD4"/>
+<path d="M238 22 l5 16 M258 26 l-7 14 M276 44 l-15 7 M280 64 l-16 -1" stroke="{GREEN}" stroke-width="4" stroke-linecap="round"/>
+<circle cx="228" cy="176" r="30" fill="{GREEN}"/>
+<path d="M214 176 l9 9 l18 -19" fill="none" stroke="white" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>"""
+HERO = f"""<div class="hero">{ILLUSTRATION}<div><h1>Vacancy agent</h1>
+<p>Send one message, for example <b>New role: [job advert link]</b><br>
+The agent runs all 8 steps by itself. Choose the candidate source in the sidebar:
+sample data (generated people) or Apify (real LinkedIn profiles).</p></div></div>"""
+GEAR = (f'<svg width="22" height="22" viewBox="0 0 24 24" fill="{GREEN}"><path d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6'
+        '-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3h-4l-.4 2.7a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 0 0 0 2'
+        'l-2.1 1.6 2 3.5 2.5-1a7.4 7.4 0 0 0 1.7 1L11 21h4l.4-2.7a7.4 7.4 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5'
+        'a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>')
+HOW_IT_WORKS = """The agent reads the advert, then runs these steps without any further input:
+
+1. **Read the advert:** title, office location, seniority and must-have skills
+2. **Find candidates:** within 40 minutes of the office first, then across Germany and Switzerland
+3. **Alternative job titles:** widen the search with titles people use for the same work
+4. **Where the client hired from:** companies its staff came from, then search people there
+5. **CSV files:** candidates with and without a work email
+6. **Skills:** required and desirable
+7. **LinkedIn post:** without naming the client
+8. **Banner prompt:** for an image generator
+
+All results then arrive together, with one zip download."""
+
+# ---------- page ----------
+st.set_page_config(page_title="Vacancy agent", page_icon="✅", layout="wide")
+st.markdown(STYLE, unsafe_allow_html=True)
+st.markdown(HERO, unsafe_allow_html=True)
 
 with st.sidebar:
-    st.header("Settings")
+    st.markdown(f'<div class="side-head"><div class="icon">{GEAR}</div>Settings</div>', unsafe_allow_html=True)
     app_key = secret("LLM_API_KEY")
     if app_key:
-        st.write("Using the app's API key.")
         api_key = app_key
     else:
         api_key = st.text_input("API key", type="password")
     base_url = st.text_input("API base URL", secret("LLM_BASE_URL", agent.DEFAULT_BASE_URL))
-    model = st.text_input("Model", secret("LLM_MODEL", agent.DEFAULT_MODEL))
+    model = st.selectbox("Model", [secret("LLM_MODEL", agent.DEFAULT_MODEL)], accept_new_options=True,
+                         help="Type another model name to use a different one.")
+    st.divider()
 
     st.subheader("Candidate source")
     choice = st.radio("Source", ["Sample data (free)", "Apify (real LinkedIn profiles)"], label_visibility="collapsed")
@@ -82,13 +157,14 @@ with st.sidebar:
         st.caption("Real people's data: keep the files private and delete them after the review.")
     jina_key = secret("JINA_API_KEY")
 
-message = st.chat_input("New role: <job advert link>")
+st.expander("**How it works**   The 8 steps the agent runs by itself", icon=":material/info:").markdown(HOW_IT_WORKS)
+message = st.container().chat_input("New role: <job advert link>")
 if message:
     if not api_key:
         st.error("Add an API key in the sidebar first.")
     else:
-        st.chat_message("user").write(message)
-        with st.chat_message("assistant"):
+        st.chat_message("user", avatar=":material/person:").write(message)
+        with st.chat_message("assistant", avatar=":material/smart_toy:"):
             with st.status("Running all 8 steps…", expanded=True) as status:
                 try:
                     # max_retries: on 'too many requests' (429) or a brief outage, wait and retry, with longer waits each time
@@ -106,7 +182,8 @@ r = st.session_state.get("result")
 if r:
     st.divider()
     st.subheader(f"Results: {r['job']['title']} ({r['office']['city']})")
-    st.download_button("Download all results (zip)", bundle(r), "vacancy_results.zip", "application/zip")
+    st.download_button("Download all results (zip)", bundle(r), "vacancy_results.zip", "application/zip",
+                       type="primary", icon=":material/download:")
 
     tabs = st.tabs(["Role", "Candidates", "Skills", "LinkedIn post", "Banner prompt",
                     "Hiring sources", "Run log"])
