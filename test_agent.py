@@ -287,4 +287,39 @@ assert not agent.apify_source.warnings                                          
 agent.apify_source.requests.post = fake_post
 print("\nApify limit run:\n" + "\n".join(r5["log"][:4]))
 
+# ---------- banner image (extra beyond the brief) ----------
+import base64 as _b64
+from PIL import Image as _Image
+
+
+def png_data_url(width, height):
+    """A plain test picture as a base64 data URL, the way image models return it."""
+    buf = io.BytesIO(); _Image.new("RGB", (width, height), (31, 90, 67)).save(buf, "PNG")
+    return "data:image/png;base64," + _b64.b64encode(buf.getvalue()).decode()
+
+
+def image_client(reply_message=None, error=None):
+    """Fake client: text calls go to fake_create, calls to the image model return reply_message (or raise)."""
+    def create(model, messages, **kwargs):
+        if model != "image-model":
+            return fake_create(model, messages, **kwargs)
+        assert kwargs["extra_body"]["modalities"] == ["image", "text"]
+        if error:
+            raise error
+        return SimpleNamespace(choices=[SimpleNamespace(message=reply_message)])
+    return SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+
+
+ok = image_client(SimpleNamespace(content="Here it is", images=[{"type": "image_url",
+                                                                 "image_url": {"url": png_data_url(2100, 900)}}]))
+r7 = agent.run(ADVERT, ok, "fake-model", image_model="image-model")
+assert _Image.open(io.BytesIO(r7["banner_png"])).size == (1584, 396)               # 21:9 cropped to LinkedIn's 4:1
+assert "banner image created" in r7["log"][-1]
+r8 = agent.run(ADVERT, image_client(SimpleNamespace(content="Sorry, text only")), "fake-model", image_model="image-model")
+assert r8["banner_png"] is None and "no image" in r8["log"][-1] and r8["banner_prompt"]   # run still finishes
+r9 = agent.run(ADVERT, image_client(error=RuntimeError("model not found")), "fake-model", image_model="image-model")
+assert r9["banner_png"] is None and "model not found" in r9["log"][-1]
+assert agent.run(ADVERT, client, "fake-model")["banner_png"] is None                 # no image model: prompt only
+print("\nBanner: " + r7["log"][-1] + " | " + r9["log"][-1])
+
 print("\nAll checks passed.")

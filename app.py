@@ -18,6 +18,7 @@ HERO is the header with the illustration; HOW_IT_WORKS lists the 8 steps.
 """
 import io
 import json
+import urllib.parse
 import zipfile
 
 import streamlit as st
@@ -46,6 +47,8 @@ def bundle(r):
         z.writestr("skills.md", skills_md)
         z.writestr("linkedin_post.txt", r["linkedin_post"])
         z.writestr("banner_prompt.txt", r["banner_prompt"])
+        if r.get("banner_png"):
+            z.writestr("banner.png", r["banner_png"])
         z.writestr("role.json", json.dumps({"advert": r["url"] or "pasted text", "read_method": r["read_method"],
                                             "data_source": r["data_source"], "job": r["job"], "office": r["office"],
                                             "alternative_titles": r["alternative_titles"],
@@ -148,7 +151,7 @@ with st.sidebar:
         st.divider()
 
     st.subheader("Candidate source")
-    choice = st.radio("Source", ["Sample data", "Apify (real LinkedIn profiles)"], label_visibility="collapsed")
+    choice = st.radio("Source", ["Sample data (free)", "Apify (real LinkedIn profiles)"], label_visibility="collapsed")
     data_source = "apify" if choice.startswith("Apify") else "sample"
     apify_token, apify_mode = secret("APIFY_TOKEN"), agent.apify_source.MODES[0]
     if data_source == "apify":
@@ -157,6 +160,11 @@ with st.sidebar:
                                   help="Only 'Full + email search' looks for work emails. It costs the most.")
         st.caption("Real people's data: keep the files private and delete them after the review.")
     jina_key = secret("JINA_API_KEY")
+    st.subheader("Banner")
+    # make_image - also turn the banner prompt into a picture (one extra model call, a few cents)
+    make_image = st.toggle("Generate the banner image", value=True,
+                           help="Uses one extra model call. If it fails, you still get the prompt.")
+    image_model = secret("IMAGE_MODEL", agent.IMAGE_MODEL) if make_image else ""
 
 st.expander("**How it works**   The 8 steps the agent runs by itself", icon=":material/info:").markdown(HOW_IT_WORKS)
 message = st.container().chat_input("New role: <job advert link>")
@@ -173,7 +181,8 @@ if message:
                     st.session_state.result = agent.run(message, client, model,
                                                         log=lambda step, line: st.warning(line.strip()) if line.strip().startswith("Warning:") else st.write("✅ " + line),
                                                         data_source=data_source, apify_token=apify_token,
-                                                        apify_mode=apify_mode, jina_key=jina_key)
+                                                        apify_mode=apify_mode, jina_key=jina_key,
+                                                        image_model=image_model)
                     status.update(label="Done: all 8 steps completed", state="complete")
                 except Exception as e:
                     status.update(label="Stopped", state="error")
@@ -205,8 +214,18 @@ if r:
         st.markdown("**Required**\n" + "".join(f"\n- {s}" for s in r["skills"].get("required", [])))
         st.markdown("**Desirable**\n" + "".join(f"\n- {s}" for s in r["skills"].get("desirable", [])))
     with tabs[3]:
-        st.text_area("LinkedIn post", r["linkedin_post"], height=320)
+        # A person reviews and posts it: the agent never posts by itself.
+        # share_url opens LinkedIn's post box; the text= part is not an official LinkedIn feature,
+        # so if LinkedIn ignores it, paste the post with the copy icon (top right of the box).
+        st.caption("Review the post, then copy it (icon at the top right) or open LinkedIn. Nothing is posted automatically.")
+        st.code(r["linkedin_post"], language=None, wrap_lines=True)
+        share_url = "https://www.linkedin.com/feed/?shareActive=true&text=" + urllib.parse.quote(r["linkedin_post"])
+        st.link_button("Post on LinkedIn", share_url, type="primary", icon=":material/open_in_new:")
     with tabs[4]:
+        if r.get("banner_png"):
+            st.image(r["banner_png"], caption="LinkedIn banner, 1584 x 396")
+            st.download_button("Download banner (PNG)", r["banner_png"], "banner.png", "image/png",
+                               icon=":material/image:")
         st.text_area("Banner image prompt", r["banner_prompt"], height=200)
     with tabs[5]:
         st.write(", ".join(r["source_companies"]) or "None")

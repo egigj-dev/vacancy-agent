@@ -23,7 +23,10 @@ Variables:
   BROWSER_HEADERS  - request headers for the direct download
   CSV_COLUMNS      - CSV columns, exactly as the brief lists them
   STEP_NAMES       - display name of each step, used in the run log
+  IMAGE_MODEL      - default model that turns the banner prompt into a picture (an extra beyond the brief)
+  BANNER_SIZE      - LinkedIn banner size in pixels (4:1); the picture is generated at 21:9 and cropped to it
 """
+import base64
 import csv
 import io
 import json
@@ -33,12 +36,15 @@ import time
 
 import requests
 from bs4 import BeautifulSoup
+from PIL import Image
 
 import apify_source
 from candidates import CITIES, COMMUTE_LIMIT, find_city, search_people, travel_minutes
 
 DEFAULT_BASE_URL = "https://api.tokenrouter.com/v1"
 DEFAULT_MODEL = "openai/gpt-6-luna"
+IMAGE_MODEL = "google/gemini-3.1-flash-image"
+BANNER_SIZE = (1584, 396)
 JINA_URL = "https://r.jina.ai/"
 MIN_TEXT = 300
 RATE_LIMIT_WAITS = [15, 30, 60]  # seconds to wait after "too many requests" (HTTP 429), then retry
@@ -68,15 +74,53 @@ def ask_text(client, model, prompt):
     because a per-minute limit does not reset with quick retries.
     No temperature setting: some models (e.g. reasoning models) only accept their default.
     """
+    return create_with_retry(client, model=model, messages=[{"role": "user", "content": prompt}]
+                             ).choices[0].message.content.strip()
+
+
+def create_with_retry(client, **request):
+    """One chat request; on HTTP 429 wait 15, 30, then 60 seconds and try again."""
     for wait in RATE_LIMIT_WAITS + [None]:
         try:
-            reply = client.chat.completions.create(
-                model=model, messages=[{"role": "user", "content": prompt}])
-            return reply.choices[0].message.content.strip()
+            return client.chat.completions.create(**request)
         except Exception as e:
             if getattr(e, "status_code", None) != 429 or wait is None:
                 raise
             time.sleep(wait)
+
+
+def generate_banner(client, image_model, prompt):
+    """
+    Turn the banner prompt into a picture (an extra: the brief only asks for the prompt).
+    Image models answer through the same chat endpoint, with the picture as a base64 data URL.
+    It is generated wide (21:9) and its middle is cropped to LinkedIn's 1584 x 396.
+    Returns (PNG bytes, "") or (None, reason): a failed picture never stops the run.
+    """
+    prompt += (" Wide composition: keep the job title and the main subject in the middle third, top to bottom, "
+               "with calm background above and below, because the image is cropped to a 4:1 strip.")
+    try:
+        reply = create_with_retry(client, model=image_model, messages=[{"role": "user", "content": prompt}],
+                                  extra_body={"modalities": ["image", "text"],
+                                              "image_config": {"aspect_ratio": "21:9"}})
+        message = reply.choices[0].message
+        found = re.search(r"data:image/[\w.+-]+;base64,([A-Za-z0-9+/=]+)",
+                          json.dumps(message.model_dump() if hasattr(message, "model_dump") else vars(message)))
+        if not found:
+            return None, "the image model replied without a picture"
+        img = Image.open(io.BytesIO(base64.b64decode(found.group(1)))).convert("RGB")
+    except Exception as e:
+        return None, str(e)[:150] or type(e).__name__
+    width, height = img.size
+    target = BANNER_SIZE[0] / BANNER_SIZE[1]
+    if width / height > target:   # wider than 4:1: cut the sides
+        cut = (width - round(height * target)) // 2
+        img = img.crop((cut, 0, width - cut, height))
+    else:                         # taller than 4:1: cut top and bottom
+        cut = (height - round(width / target)) // 2
+        img = img.crop((0, cut, width, height - cut))
+    out = io.BytesIO()
+    img.resize(BANNER_SIZE, Image.LANCZOS).save(out, "PNG")
+    return out.getvalue(), ""
 
 
 def ask_json(client, model, prompt):
@@ -257,7 +301,7 @@ def to_csv(people):
 # ---------- the agent ----------
 
 def run(message, client, model, log=lambda step, text: None,
-        data_source="sample", apify_token="", apify_mode="Full + email search", jina_key=""):
+        data_source="sample", apify_token="", apify_mode="Full + email search", jina_key="", image_model=""):
     """
     Run all 8 steps for one message. log(step_number, text) is called after each step.
 
@@ -266,6 +310,7 @@ def run(message, client, model, log=lambda step, text: None,
       apify_token - Apify API token, needed when data_source is "apify"
       apify_mode  - Apify actor mode; "Full + email search" also looks for work emails
       jina_key    - optional Jina Reader key (higher rate limit); works without one
+      image_model - model that also turns the banner prompt into a picture; '' = prompt only
 
     Variables:
       rng     - seeded random generator, so the same message gives the same sample candidates
@@ -448,6 +493,10 @@ def run(message, client, model, log=lambda step, text: None,
     if job.get("company") and job["company"].lower() in banner.lower():
         banner = hide_client(banner)
     result["banner_prompt"] = banner
-    done(8, "banner prompt ready")
+    result["banner_png"], note = None, ""
+    if image_model:
+        result["banner_png"], problem = generate_banner(client, image_model, banner)
+        note = f", banner image created ({image_model})" if result["banner_png"] else f" (no image: {problem})"
+    done(8, "banner prompt ready" + note)
 
     return result

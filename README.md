@@ -19,6 +19,10 @@ The brief lists 8 steps but numbers 7. Here the CSV step and the banner prompt a
 
 The agent first downloads the page directly. If that gives almost no text (pages that build the advert with JavaScript, such as Workday career sites), it retries through **Jina Reader**, which opens the page like a browser. If both fail, for example on pages behind a login or bot protection, it asks for the advert text instead. Jina works without a key; a free key (`JINA_API_KEY`) raises its rate limit. The advert's text passes through Jina's servers, which is fine for a public job advert.
 
+**Banner image (extra):** step 8 writes the banner prompt, as the brief asks. With the sidebar switch on, the agent also sends that prompt to an image model (default `google/gemini-3.1-flash-image`, through the same TokenRouter key), generates the picture at 21:9 and crops the middle to LinkedIn's 1584 x 396. If the image fails, the run still finishes with the prompt and the reason in the log.
+
+**Posting:** the agent never posts by itself. The LinkedIn post tab has a copy button and a "Post on LinkedIn" button that opens LinkedIn's post box, so a person reviews every post before it goes out.
+
 ## Candidate source: choose in the sidebar
 
 | | Sample data (default) | Apify (real profiles) |
@@ -69,6 +73,7 @@ streamlit run app.py        # then add your API key in the sidebar
    LLM_MODEL = "auto"
    APIFY_TOKEN = "your Apify token"      # optional, only for real profiles
    JINA_API_KEY = "your Jina key"        # optional, higher rate limit
+   IMAGE_MODEL = "google/gemini-3.1-flash-image"   # optional: model for the banner picture
    ```
    Change `LLM_MODEL` to a specific model name from your TokenRouter dashboard if `auto` is not available.
 4. Set spending limits in TokenRouter and Apify. Every test run by a reviewer uses your credits. If you do not want reviewers to run real-data searches, leave `APIFY_TOKEN` out: they can then only use Apify by typing their own token.
