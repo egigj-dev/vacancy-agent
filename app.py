@@ -94,7 +94,7 @@ if message:
                     # max_retries: on 'too many requests' (429) or a brief outage, wait and retry, with longer waits each time
                     client = OpenAI(api_key=api_key, base_url=base_url, max_retries=6)
                     st.session_state.result = agent.run(message, client, model,
-                                                        log=lambda step, line: st.write("✅ " + line),
+                                                        log=lambda step, line: st.warning(line.strip()) if line.strip().startswith("Warning:") else st.write("✅ " + line),
                                                         data_source=data_source, apify_token=apify_token,
                                                         apify_mode=apify_mode, jina_key=jina_key)
                     status.update(label="Done: all 8 steps completed", state="complete")

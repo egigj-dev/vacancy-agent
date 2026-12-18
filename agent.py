@@ -266,12 +266,17 @@ def run(message, client, model, log=lambda step, text: None,
     if real and not apify_token:
         raise ValueError("Apify was selected but no Apify token is set.")
     rng = random.Random(message)
+    apify_source.warnings.clear()
     result = {"message": message, "log": [], "data_source": data_source}
 
     def done(step, text):
         line = f"Step {step}/8 {STEP_NAMES[step - 1]}: {text}"
         result["log"].append(line)
         log(step, line)
+        while apify_source.warnings:  # empty Apify searches during this step
+            note = "   Warning: " + apify_source.warnings.pop(0)
+            result["log"].append(note)
+            log(step, note)
 
     def find(titles, n, found_by, companies=None):
         """One candidate search, from whichever data source is selected."""

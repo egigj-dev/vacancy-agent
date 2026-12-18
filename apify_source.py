@@ -7,9 +7,12 @@ Variables:
   WIDE_AREA  - locations for the wider search (the brief: Germany and Switzerland)
   MODES      - actor modes; only "Full + email search" looks for emails (about $12 per 1,000 profiles)
   NOT_A_SOURCE - past entries that are not companies to recruit from (universities, freelance...)
+  QUICK_EMPTY  - seconds: a search that returns nothing faster than this was most likely blocked by an Apify limit
+  warnings     - notes about empty searches, collected here and written to the run log by agent.py
 """
 import collections
 import re
+import time
 
 import requests
 
@@ -18,14 +21,31 @@ from candidates import find_city
 ACTOR_URL = "https://api.apify.com/v2/acts/harvestapi~linkedin-profile-search/run-sync-get-dataset-items"
 WIDE_AREA = ["Germany", "Switzerland"]
 MODES = ["Full + email search", "Full", "Short"]
+QUICK_EMPTY = 10
+warnings = []
 
 
 def run_actor(token, actor_input):
     """Run the actor once and return its profiles. Waits up to 5 minutes."""
+    started = time.time()
     reply = requests.post(ACTOR_URL, json=actor_input, timeout=300,
                           headers={"Authorization": f"Bearer {token}"})
     reply.raise_for_status()
-    return [p for p in reply.json() if isinstance(p, dict) and p.get("linkedinUrl")]
+    profiles = [p for p in reply.json() if isinstance(p, dict) and p.get("linkedinUrl")]
+    if not profiles:
+        what = actor_input.get("searchQuery") or ", ".join(actor_input.get("currentJobTitles", [])[:2])
+        if actor_input.get("locations"):
+            what += " in " + ", ".join(actor_input["locations"])
+        warnings.append(empty_search_note(what, time.time() - started))
+    return profiles
+
+
+def empty_search_note(what, seconds):
+    """Explain an empty Apify search: blocked by a limit (it returned within seconds) or simply no matches."""
+    if seconds < QUICK_EMPTY:
+        return (f"Apify returned no profiles for '{what}' after {seconds:.0f} s. The run was most likely blocked "
+                "by an Apify limit (the free plan allows 10 runs of this actor in total): see Runs in the Apify console.")
+    return f"Apify found no matching profiles for '{what}'."
 
 
 def pick_email(p):

@@ -247,4 +247,15 @@ def counting_create(model, messages, **kwargs):
 agent.run(ADVERT, SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=counting_create))), "m")
 assert calls["n"] == 4, calls   # extract, alternative titles, hiring sources, post + banner
 
+# ---------- Apify limit reached: empty searches are explained in the log ----------
+agent.apify_source.requests.post = lambda url, json=None, **kw: SimpleNamespace(json=lambda: [], raise_for_status=lambda: None)
+r5 = agent.run(ADVERT, client, "fake-model", data_source="apify", apify_token="test-token")
+notes = [l for l in r5["log"] if l.strip().startswith("Warning:")]
+assert notes and all("Apify limit" in n for n in notes), notes
+assert r5["log"][1].startswith("Step 2/8") and r5["log"][2].strip().startswith("Warning:")   # shown under its step
+assert "most likely blocked" not in agent.apify_source.empty_search_note("x", 60)            # slow + empty = no matches
+assert not agent.apify_source.warnings                                                       # all written to the log
+agent.apify_source.requests.post = fake_post
+print("\nApify limit run:\n" + "\n".join(r5["log"][:4]))
+
 print("\nAll checks passed.")
