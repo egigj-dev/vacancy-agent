@@ -86,7 +86,7 @@ def ask_json(client, model, prompt):
         match = re.search(r"\{.*\}", text, re.S)
         if match:
             try:
-                return json.loads(match.group(0))
+                return json.loads(match.group(0), strict=False)  # allow real line breaks inside text values
             except json.JSONDecodeError:
                 pass
     raise ValueError("The model did not return valid JSON twice in a row.")
@@ -434,9 +434,9 @@ def run(message, client, model, log=lambda step, text: None,
         raise ValueError("The model did not return both the LinkedIn post and the banner prompt.")
 
     def hide_client(text):
-        """Replace the client's name: 'Our client' at a sentence start, 'our client' elsewhere."""
+        """Replace the client's name: 'Our client' at a sentence or line start, 'our client' elsewhere."""
         return re.sub(re.escape(job["company"]),
-                      lambda m: "Our client" if re.search(r"(^|[.!?]\s*)$", text[:m.start()]) else "our client",
+                      lambda m: "Our client" if re.search(r"(^|[.!?\n]\s*)$", text[:m.start()]) else "our client",
                       text, flags=re.I)
 
     check = "client not named"

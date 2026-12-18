@@ -25,8 +25,9 @@ REPLIES = {
     "alternative job titles": {"alternative_titles": ["BI Analyst", "Datenanalyst", "Data Analyst"]},
     "most likely come from": {"source_companies": ["BMW", "Siemens", "Acme Mobility GmbH"],
                               "note": "Rough estimate."},
-    "LinkedIn post": {"post": "Acme Mobility GmbH is hiring a Data Analyst in Munich. #data",
-                      "banner_prompt": "A clean blue banner with the words Data Analyst."},
+    # A real line break inside the post text (not valid strict JSON): models sometimes reply like this
+    "LinkedIn post": '{"post": "Acme Mobility GmbH is hiring a Data Analyst in Munich.\nApply now. #data", '
+                     '"banner_prompt": "A clean blue banner with the words Data Analyst."}',
 }
 
 
