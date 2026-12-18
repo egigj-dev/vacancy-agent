@@ -1,0 +1,7 @@
+# Colours of the app (Streamlit theme)
+[theme]
+base = "light"
+primaryColor = "#1F5A43"
+backgroundColor = "#FAF9F6"
+secondaryBackgroundColor = "#F0F3EE"
+textColor = "#1D2A24"
