@@ -36,6 +36,9 @@ def fake_create(model, messages, **kwargs):
     if "Extract facts" in prompt and "Data Analyst" not in prompt:  # page without a job in it
         return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=json.dumps(
             {"title": None, "company": None, "must_have_skills": []})))])
+    if "Extract facts" in prompt and "Must have" not in prompt:     # a results list: title, but no requirements
+        return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=json.dumps(
+            {"title": "Data Analyst", "office_city": "Zurich", "must_have_skills": [], "required": []})))])
     for phrase, reply in REPLIES.items():
         if phrase in prompt:
             text = reply if isinstance(reply, str) else json.dumps(reply)
@@ -123,6 +126,31 @@ r4 = agent.run("New role: https://careers.example/job/1", client, "fake-model")
 assert r4["read_method"].startswith("Jina Reader (the direct download had no job details)") and r4["job"]["title"]
 text, problem = agent.fetch_direct("https://careers.example/job/1")
 assert "cookies" not in text and not problem    # banner removed, menus long enough to pass the length check
+
+# ---------- search-results links and pages with a title but no requirements ----------
+assert agent.advert_page("https://www.jobup.ch/en/jobs/?location=z%C3%BCrich&term=&jobid=f30032a6-9156") == \
+    "https://www.jobup.ch/en/jobs/detail/f30032a6-9156/"
+assert agent.advert_page("https://www.jobs.ch/de/stellenangebote/?jobid=84d26494-9b6d&term=") == \
+    "https://www.jobs.ch/de/vacancies/detail/84d26494-9b6d/"
+assert agent.advert_page("https://careers.example/job/1?jobid=5") == "https://careers.example/job/1?jobid=5"
+
+requested = []
+
+
+def results_list_get(url, **kwargs):
+    """The direct page is a results list (title only); Jina renders the full advert."""
+    requested.append(url)
+    if url.startswith(agent.JINA_URL):
+        return SimpleNamespace(text=ADVERT, raise_for_status=lambda: None)
+    page = "<html><body><main>" + "Data Analyst · Zurich · 80-100% · 2 days ago " * 15 + "</main></body></html>"
+    return SimpleNamespace(text=page, raise_for_status=lambda: None)
+
+
+agent.requests.get = results_list_get
+r6 = agent.run("New role: https://www.jobup.ch/en/jobs/?location=zurich&jobid=abc-123", client, "fake-model")
+assert requested[0] == "https://www.jobup.ch/en/jobs/detail/abc-123/"           # link rewritten to the advert page
+assert r6["read_method"].startswith("Jina Reader (the direct download had no job details)")
+assert r6["skills"]["required"] and "no requirements" not in r6["log"][5]
 
 def removed_get(url, **kwargs):
     """A job board page saying the listing was removed."""

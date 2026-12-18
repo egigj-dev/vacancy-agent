@@ -131,6 +131,19 @@ def fetch_rendered(url, jina_key=""):
     return text, "" if len(text) >= MIN_TEXT else f"only {len(text)} characters of text"
 
 
+def advert_page(url):
+    """
+    jobs.ch and jobup.ch search-result links (…?jobid=<id>) show the advert in a side panel loaded by JavaScript.
+    Return the advert's own page instead; any other link is returned unchanged.
+    """
+    found = re.match(r"https?://(?:www\.)?(jobs|jobup)\.ch/(\w{2})/[^?#]*\?(?:[^#]*&)?jobid=([\w-]+)", url)
+    if not found:
+        return url
+    site, lang, job_id = found.groups()
+    section = "vacancies" if site == "jobs" else "jobs"
+    return f"https://www.{site}.ch/{lang}/{section}/detail/{job_id}/"
+
+
 def read_advert(message, jina_key=""):
     """
     Return (url, advert text, how it was read).
@@ -140,7 +153,7 @@ def read_advert(message, jina_key=""):
     found = re.search(r"https?://\S+", message)
     if not found:
         return None, message, "pasted text"
-    url = found.group(0).rstrip(").,")
+    url = advert_page(found.group(0).rstrip(").,"))
     text, direct_problem = fetch_direct(url)
     if not direct_problem:
         return url, text[:15000], "direct download"
@@ -309,13 +322,18 @@ def run(message, client, model, log=lambda step, text: None,
             "documents (CV, photo, references, cover letter), no start dates, working hours or availability. "
             "Use only what the advert says. Use null when something is missing.\n\nADVERT:\n" + text)))
 
+    def no_details(j):
+        """No title, or a title without any requirement (e.g. only a line in a search-results list)."""
+        return not j.get("title") or not (j.get("must_have_skills") or j.get("required"))
+
     job = extract(advert)
-    if not job.get("title") and read_method == "direct download":
-        # The page had text, but no job in it: the advert is probably loaded by JavaScript. Try the renderer.
+    if no_details(job) and read_method == "direct download":
+        # The page had text, but no job details in it: the advert is probably loaded by JavaScript. Try the renderer.
         rendered, problem = fetch_rendered(url, jina_key)
         if not problem:
-            advert, read_method = rendered[:15000], "Jina Reader (the direct download had no job details)"
-            job = extract(advert)
+            retry = extract(rendered[:15000])
+            if retry.get("title") and (not job.get("title") or not no_details(retry)):  # keep whichever read is better
+                advert, read_method, job = rendered[:15000], "Jina Reader (the direct download had no job details)", retry
     if not job.get("title"):
         gone = TAKEN_DOWN.search(advert)
         if gone:
@@ -391,7 +409,8 @@ def run(message, client, model, log=lambda step, text: None,
     # 6. Skills (read together with step 1, from the same advert, to save a model call)
     skills = {"required": job.get("required") or job["must_have_skills"], "desirable": job.get("desirable") or []}
     result["skills"] = skills
-    done(6, f"{len(skills['required'])} required, {len(skills['desirable'])} desirable")
+    hint = "" if skills["required"] else " (the advert text had no requirements: use the advert's own page or paste its text)"
+    done(6, f"{len(skills['required'])} required, {len(skills['desirable'])} desirable{hint}")
 
     # 7 + 8. LinkedIn post and banner prompt, written in one call, then checked
     role = {k: job.get(k) for k in ("title", "must_have_skills")}
