@@ -151,7 +151,7 @@ with st.sidebar:
         st.divider()
 
     st.subheader("Candidate source")
-    choice = st.radio("Source", ["Sample data (free)", "Apify (real LinkedIn profiles)"], label_visibility="collapsed")
+    choice = st.radio("Source", ["Sample data (demo)", "Apify (real LinkedIn profiles)"], label_visibility="collapsed")
     data_source = "apify" if choice.startswith("Apify") else "sample"
     apify_token, apify_mode = secret("APIFY_TOKEN"), agent.apify_source.MODES[0]
     if data_source == "apify":
