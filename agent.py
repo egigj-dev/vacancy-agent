@@ -316,8 +316,11 @@ def run(message, client, model, log=lambda step, text: None,
             "must_have_skills (up to 8 concrete, searchable skills: tools, technologies or methods a recruiter "
             "could search a profile for, 1-4 words each, e.g. 'Cisco VPN', 'PKI', 'SQL'; no soft skills, "
             "no languages, no phrases), "
-            "required (every requirement stated as must-have, as a short entry of at most 8 words) and "
-            "desirable (requirements described as nice-to-have, a plus or an advantage, same length rule). "
+            "required (every requirement for the candidate, as a short entry of at most 8 words: everything listed in "
+            "the profile or requirements section, e.g. 'Your profile', 'Ihr Profil', 'What you bring', 'Requirements', "
+            "unless the advert marks it as optional) and "
+            "desirable (only items the advert marks as optional, e.g. 'nice to have', 'a plus', 'an advantage', "
+            "'ideally', 'von Vorteil', 'wünschenswert', 'idealerweise'; same length rule). "
             "required and desirable list skills, experience, qualifications and languages only: no application "
             "documents (CV, photo, references, cover letter), no start dates, working hours or availability. "
             "Use only what the advert says. Use null when something is missing.\n\nADVERT:\n" + text)))
